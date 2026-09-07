@@ -1,0 +1,135 @@
+/**
+ * Captures a preview image of each member's website into public/previews/ and
+ * writes the manifest at app/utils/previews.ts.
+ *
+ *   npm run previews
+ *
+ * WHY THIS RUNS AT BUILD TIME, NOT IN THE BROWSER
+ * A live <iframe> of someone's site is not an option here: most sites refuse
+ * to be framed (X-Frame-Options / frame-ancestors), and framing three sites
+ * would pull three full pages of third-party scripts and cookies into this
+ * page. So each site is captured once, here, and the image is served from
+ * your own domain. Visitors only ever request /previews/<id>.<ext>.
+ *
+ * WHAT LEAVES YOUR MACHINE
+ * Each member URL is sent to the screenshot service below, which renders it
+ * and returns a picture. That happens on your machine at build time only —
+ * never from a visitor's browser. If you would rather nothing left at all,
+ * point SERVICE at a self-hosted shot service, or capture the files by hand
+ * and drop them in public/previews/ with matching names.
+ *
+ * A member with no image simply keeps their accent colour, so a failed or
+ * skipped capture degrades quietly rather than breaking the page.
+ */
+import { mkdir, writeFile } from 'node:fs/promises'
+import { FamilyConfigSchema, formatIssues } from '../app/utils/schema'
+
+/**
+ * Captured at a narrow viewport on purpose: the panels are tall and thin, so a
+ * wide desktop screenshot would be cropped down to a meaningless sliver. A
+ * phone-width render is portrait, and the site stays recognisable.
+ */
+const SERVICE = (url: string) =>
+  `https://image.thum.io/get/width/${WIDTH}/viewportWidth/560/crop/1200/noanimate/${url}`
+
+const OUT_DIR = 'public/previews'
+const MANIFEST = 'app/utils/previews.ts'
+const TIMEOUT_MS = 45_000
+const WIDTH = 700
+/** Screenshots can come back several thousand pixels tall; keep the top. */
+const MAX_HEIGHT = 1600
+const QUALITY = 72
+
+/**
+ * Compresses to WebP, which takes these from ~350 KB to ~45 KB. The images are
+ * decorative — dimmed under a scrim — so the quality loss does not show. If
+ * sharp is unavailable the raw capture is written instead, so the script still
+ * works, just with heavier files.
+ */
+async function optimise(bytes: Buffer): Promise<{ data: Buffer; extension: string }> {
+  try {
+    const { default: sharp } = await import('sharp')
+    const image = sharp(bytes)
+    const { height = 0 } = await image.metadata()
+    const pipeline = image.resize({ width: WIDTH, withoutEnlargement: true })
+    if (height > MAX_HEIGHT) {
+      pipeline.extract({ left: 0, top: 0, width: WIDTH, height: MAX_HEIGHT })
+    }
+    return { data: await pipeline.webp({ quality: QUALITY }).toBuffer(), extension: 'webp' }
+  }
+  catch {
+    return { data: bytes, extension: 'png' }
+  }
+}
+
+// app.config.ts calls Nuxt's global defineAppConfig(), so shim it to import
+// the file outside of the Nuxt build.
+;(globalThis as unknown as Record<string, unknown>).defineAppConfig = (config: unknown) => config
+
+const appConfig = (await import('../app/app.config')).default as { family?: unknown }
+const parsed = FamilyConfigSchema.safeParse(appConfig.family)
+
+if (!parsed.success) {
+  console.error(`\n✖ Invalid family config in app/app.config.ts:\n${formatIssues(parsed.error)}\n`)
+  process.exit(1)
+}
+
+await mkdir(OUT_DIR, { recursive: true })
+
+const captured: Array<{ id: string; path: string }> = []
+const failed: Array<{ id: string; reason: string }> = []
+
+for (const member of parsed.data.members) {
+  process.stdout.write(`  ${member.id}  ${member.url} … `)
+  try {
+    const response = await fetch(SERVICE(member.url), {
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    })
+
+    const type = response.headers.get('content-type') ?? ''
+    if (!response.ok || !type.startsWith('image/')) {
+      failed.push({ id: member.id, reason: `HTTP ${response.status}, content-type "${type}"` })
+      console.log('skipped')
+      continue
+    }
+
+    const bytes = Buffer.from(await response.arrayBuffer())
+    // A service that is warming up its cache can answer with a tiny
+    // placeholder, which would look like a broken panel.
+    if (bytes.length < 5_000) {
+      failed.push({ id: member.id, reason: `only ${bytes.length} bytes — likely a placeholder` })
+      console.log('skipped')
+      continue
+    }
+
+    const { data, extension } = await optimise(bytes)
+    await writeFile(`${OUT_DIR}/${member.id}.${extension}`, data)
+    captured.push({ id: member.id, path: `/previews/${member.id}.${extension}` })
+    console.log(`${(bytes.length / 1024).toFixed(0)} KB → ${(data.length / 1024).toFixed(0)} KB ${extension}`)
+  }
+  catch (error) {
+    failed.push({ id: member.id, reason: error instanceof Error ? error.message : String(error) })
+    console.log('failed')
+  }
+}
+
+const body = captured.length
+  ? captured.map(entry => `  '${entry.id}': '${entry.path}',`).join('\n')
+  : '  // none captured yet — run `npm run previews`'
+
+await writeFile(MANIFEST, `/**
+ * GENERATED by \`npm run previews\` — do not edit by hand.
+ *
+ * Maps a member id to a self-hosted preview image of their website. A member
+ * missing from this map keeps their accent colour instead, so the page is
+ * correct whether or not previews have been captured.
+ */
+export const PREVIEWS: Record<string, string> = {
+${body}
+}
+`)
+
+console.log(`\n✔ ${captured.length} preview(s) written to ${OUT_DIR}, manifest at ${MANIFEST}`)
+for (const failure of failed) {
+  console.log(`  ! ${failure.id}: ${failure.reason} — panel keeps its accent colour`)
+}

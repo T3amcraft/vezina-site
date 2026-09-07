@@ -6,5 +6,7 @@
  * correct whether or not previews have been captured.
  */
 export const PREVIEWS: Record<string, string> = {
-  // none captured yet — run `npm run previews`
+  'a': '/previews/a.webp',
+  'b': '/previews/b.webp',
+  'c': '/previews/c.webp',
 }
