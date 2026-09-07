@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="V">
+  <title>V</title>
+  <rect width="64" height="64" rx="12" fill="#09090b"/>
+  <g fill="#fafafa">
+    <!-- Stroke contrast, as a serif V has: the left stroke carries the weight,
+         the right tapers towards the apex. Kept heavy on purpose — a true
+         hairline disappears entirely at favicon size. -->
+    <path d="M6 12 L22 12 L36 45 L42 12 L53 12 L34 54 Z"/>
+    <!-- Top serifs, thick enough to still register at 16px. -->
+    <rect x="3" y="9" width="21" height="4.5" rx="1.4"/>
+    <rect x="41" y="9" width="15" height="4.5" rx="1.4"/>
+  </g>
+</svg>

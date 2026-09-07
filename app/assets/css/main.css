@@ -1,0 +1,100 @@
+@import "tailwindcss";
+@import "@nuxt/ui";
+
+/**
+ * One typeface, no display face. The --font-sans declaration is what
+ * @nuxt/fonts detects: it downloads the files at build time and serves them
+ * from /_fonts, so the published page never talks to Google Fonts. The
+ * fallback stack behind it means text is correct before the webfont paints.
+ */
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+@layer base {
+  /**
+   * Nuxt UI's base layer sets `body { background-color: var(--ui-bg) }`, and
+   * --ui-bg points at --ui-color-neutral-900. Tailwind 4 only emits @theme
+   * variables that a generated utility actually references, and this design
+   * uses explicit colours (zinc, teal, …) rather than Nuxt UI's semantic
+   * classes — so that whole --ui-color-neutral-* palette is tree-shaken away
+   * and the reference resolves to nothing, leaving the page with no
+   * background at all. Literal values here, so the page cannot depend on it.
+   */
+  html {
+    background-color: #09090b; /* zinc-950 */
+    color-scheme: dark;
+  }
+
+  body {
+    background-color: #09090b;
+    color: #fff;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+}
+
+/* ── Flare ──────────────────────────────────────────────────────────────────
+ * Four small things, all generated in CSS and all reduced-motion aware:
+ * a texture over the flat colour, a staggered entrance, and hovering one
+ * panel easing the others back so the one you are reading comes forward.
+ */
+
+@keyframes panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(1.5rem);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes wordmark-in {
+  from {
+    opacity: 0;
+    letter-spacing: 0.5em;
+  }
+  to {
+    opacity: 1;
+    letter-spacing: 0.2em;
+  }
+}
+
+@layer components {
+  /* A fine dot lattice, so the panels read as a surface rather than a fill. */
+  .panel-texture {
+    background-image: radial-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1px);
+    background-size: 14px 14px;
+  }
+
+  /* Panels arrive one after another. `backwards` rather than `both` is
+   * deliberate: the fill must be released when the animation ends, or the
+   * animated opacity would keep outranking the dimming rule below. */
+  .panel-enter {
+    animation: panel-in 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+    animation-delay: calc(var(--panel-index, 0) * 90ms);
+  }
+
+  .wordmark-enter {
+    animation: wordmark-in 1s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+    animation-delay: 120ms;
+  }
+}
+
+/* Hovering one panel eases the others back. Unlayered on purpose so it is not
+ * outranked by the utilities, and pointer-only so a tap never dims anything.
+ * 0.72 keeps the other names plainly readable. */
+@media (hover: hover) and (width >= 64rem) {
+  main:has(article:hover) article:not(:hover) {
+    opacity: 0.72;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel-enter,
+  .wordmark-enter {
+    animation: none;
+  }
+}

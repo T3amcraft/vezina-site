@@ -1,0 +1,29 @@
+{
+  "name": "surname-family-hub",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "nuxt dev",
+    "build": "npm run validate:config && nuxt build",
+    "generate": "npm run validate:config && nuxt generate",
+    "preview": "nuxt preview",
+    "postinstall": "nuxt prepare",
+    "typecheck": "nuxt typecheck",
+    "validate:config": "tsx scripts/validate-config.ts",
+    "previews": "tsx scripts/capture-previews.ts"
+  },
+  "dependencies": {
+    "@iconify-json/lucide": "^1.2.129",
+    "@nuxt/ui": "^4.11.0",
+    "nuxt": "^4.5.2",
+    "tailwindcss": "^4.3.3",
+    "tsx": "^4.23.13",
+    "zod": "^4.5.4"
+  },
+  "devDependencies": {
+    "puppeteer": "^25.10.0",
+    "sharp": "^0.35.4",
+    "typescript": "~5.9",
+    "vue-tsc": "^3.3.11"
+  }
+}
