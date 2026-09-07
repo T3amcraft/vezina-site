@@ -1,0 +1,10 @@
+services:
+  surname:
+    build: .
+    image: surname-family-hub
+    container_name: surname-web
+    restart: unless-stopped
+    ports:
+      # Host 8080 -> nginx in the container. Put this behind whatever reverse
+      # proxy already terminates TLS for your other services.
+      - "8080:80"
