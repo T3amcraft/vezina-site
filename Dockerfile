@@ -15,17 +15,16 @@ RUN npm ci --ignore-scripts
 
 COPY . .
 
-# Previews are captured HERE, from whatever member URLs are in app.config.ts
-# at build time, so they can never go stale relative to the config: change a
-# URL and rebuild, and the new site gets screenshotted automatically. A
-# member whose capture fails (network hiccup, unreachable site) is skipped,
-# not fatal — that panel falls back to its accent colour for this build and
-# tries again on the next one. This step needs outbound network access to
-# the screenshot service named in scripts/capture-previews.ts.
-RUN npm run previews
-
-# Needs network too: @nuxt/fonts downloads Inter and self-hosts it under
-# /_fonts.
+# `npm run generate` captures previews before prerendering (see the scripts in
+# package.json), so previews can never go stale relative to the config: change
+# a URL, rebuild, and that member's site is re-screenshotted automatically.
+# Members whose URLs did not change are skipped without a network call, so
+# rebuilds stay quick.
+#
+# Needs outbound network access for the screenshot service named in
+# scripts/capture-previews.ts, and for @nuxt/fonts to download Inter and
+# self-host it under /_fonts. A capture that fails is skipped rather than
+# fatal — that panel falls back to its accent colour and retries next build.
 RUN npm run generate
 
 # ── serve ───────────────────────────────────────────────────────────────────
