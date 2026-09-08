@@ -57,16 +57,27 @@ container, nothing to keep alive.
 
 ### As a container
 
-If you would rather it match the rest of your stack, the included
-[Dockerfile](Dockerfile) builds the site and serves it from nginx (~104 MB
-image). Either build on the server:
+This is the path built for moving a whole family: copy the folder to the
+server, edit `app/app.config.ts`, then
 
 ```bash
 docker compose up -d --build      # listens on host port 8080
 ```
 
-…or build locally and ship the image, which avoids needing the source or a
-registry on the far end:
+and it just works — the image build captures a fresh preview of every member's
+site from whatever URLs are in the config **at that moment**, so previews can
+never go stale relative to the config the way they can on the plain rsync
+path above. No separate `npm run previews` step, no Node version to manage on
+that server at all: the whole thing runs inside `node:22-alpine`. A member
+whose capture fails (an unreachable site, a network blip) is skipped rather
+than failing the build — that panel falls back to its accent colour for this
+build and tries again on the next one.
+
+[Dockerfile](Dockerfile) builds the site and serves it from nginx
+(~104 MB image, ~45s to build, ~10s of which is capturing previews).
+
+Building locally and shipping the image instead avoids needing the source or
+a registry on the far end:
 
 ```bash
 docker build -t surname-family-hub .
@@ -75,20 +86,24 @@ ssh you@server 'docker run -d --name surname-web --restart unless-stopped \
   -p 8080:80 surname-family-hub'
 ```
 
+— but note this captures previews of whatever URLs are in **your local**
+config at build time, not the server's; for that, edit and build on the
+server itself with `docker compose up -d --build`.
+
 Put it behind whatever reverse proxy already terminates TLS for your other
 services. [docker/nginx.conf](docker/nginx.conf) sets the cache headers:
 a year and `immutable` for the content-hashed `/_nuxt` and `/_fonts` assets,
 seven days for `/previews`, and `no-cache` for the page itself so a rebuild
 actually reaches people.
 
-Two things to know about the image build: it needs network once, for the font
-download, and it does **not** capture previews. Those are committed under
-`public/previews/`, so run `npm run previews` locally and rebuild the image
-when a member URL changes.
+The image build needs outbound network access for two things: downloading the
+font once, and capturing a preview of each member's site every build. Neither
+is required for the plain rsync path above, which is why that path still
+needs its own `npm run previews` step run by hand — see
+[Site previews](#site-previews) below for exactly when to re-run it there.
 
 Remember `site.noindex` is `true` by default — the page will not be indexed
-until you turn that off. The build needs network access once
-to download the font; after that it is cached in `.data/`.
+until you turn that off.
 
 `npm run build` and `npm run generate` validate the config first, so a mistake
 stops with the offending field named — for example
@@ -98,30 +113,40 @@ than publishing a broken panel.
 ## Site previews
 
 Each panel shows a picture of that person's actual website, tinted over their
-accent colour. Capture them with:
+accent colour.
+
+**If you deploy with Docker, this is automatic** — `docker compose up -d
+--build` captures a fresh preview of every member's current URL as part of
+the image build, covered above under [Deploying](#deploying). Nothing below
+is needed for that path.
+
+**If you deploy by copying `.output/public` yourself** (the plain rsync path),
+capture them by hand instead:
 
 ```bash
 npm run previews
 ```
 
 That writes `public/previews/<id>.webp` and regenerates the manifest
-`app/utils/previews.ts`. Re-run it whenever you change a URL, or when a site
-has been redesigned. A member missing from the manifest simply keeps their
-accent colour, so the page is always correct — previews are an enhancement,
-never a requirement.
+`app/utils/previews.ts`. Run it, then `npm run generate`, whenever you change
+a URL or a site gets redesigned — `npm run previews` only updates these
+source files, it does not rebuild or redeploy the site on its own. A member
+missing from the manifest simply keeps their accent colour, so the page is
+always correct — previews are an enhancement, never a requirement.
 
 **Why not just embed the sites in an iframe.** Most sites refuse to be framed
 (`X-Frame-Options`, `frame-ancestors`) — google.com among them, so the frame
 would come up blank. Framing also pulls whole pages of someone else's scripts
 and cookies into this one. Screenshots avoid all of that and work for any site.
 
-**What leaves your machine.** `npm run previews` sends each member URL to the
-screenshot service named at the top of
-[scripts/capture-previews.ts](scripts/capture-previews.ts), which renders it and
-returns a picture. That happens on your machine, at build time, only — never
-from a visitor's browser. To avoid it entirely, point `SERVICE` at a
-self-hosted shot service, or drop your own images into `public/previews/` using
-the same filenames and list them in the manifest.
+**What leaves your machine.** Each member URL is sent to the screenshot
+service named at the top of
+[scripts/capture-previews.ts](scripts/capture-previews.ts), which renders it
+and returns a picture. That happens at build time only — on whichever machine
+runs `npm run previews` or `docker build`, never from a visitor's browser. To
+avoid it entirely, point `SERVICE` at a self-hosted shot service, or drop your
+own images into `public/previews/` using the same filenames and list them in
+the manifest.
 
 Captures are taken at a phone-width viewport on purpose: the panels are tall
 and narrow, so a wide desktop screenshot would crop to a meaningless sliver.
