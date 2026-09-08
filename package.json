@@ -21,7 +21,6 @@
     "zod": "^4.5.4"
   },
   "devDependencies": {
-    "puppeteer": "^25.10.0",
     "sharp": "^0.35.4",
     "typescript": "~5.9",
     "vue-tsc": "^3.3.11"
