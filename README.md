@@ -36,7 +36,8 @@ white text stays legible on it.
 ```bash
 npm install
 npm run dev              # http://localhost:3000
-npm run previews         # capture a screenshot of each member's site
+npm run previews         # refresh previews whose URL changed (part of build)
+npm run previews:force   # re-capture every preview, even unchanged ones
 npm run validate:config  # check app.config.ts in a second, without building
 npm run generate         # static site into .output/public
 npm run typecheck
@@ -64,17 +65,14 @@ server, edit `app/app.config.ts`, then
 docker compose up -d --build      # listens on host port 8080
 ```
 
-and it just works — the image build captures a fresh preview of every member's
-site from whatever URLs are in the config **at that moment**, so previews can
-never go stale relative to the config the way they can on the plain rsync
-path above. No separate `npm run previews` step, no Node version to manage on
-that server at all: the whole thing runs inside `node:22-alpine`. A member
-whose capture fails (an unreachable site, a network blip) is skipped rather
-than failing the build — that panel falls back to its accent colour for this
-build and tries again on the next one.
+and it just works — building captures a preview of any member whose URL
+changed, so previews can never go stale relative to the config. No Node
+version to manage on that server either: the whole thing runs inside
+`node:22-alpine`. A member whose capture fails is skipped rather than failing
+the build — that panel falls back to its accent colour and retries next time.
 
 [Dockerfile](Dockerfile) builds the site and serves it from nginx
-(~104 MB image, ~45s to build, ~10s of which is capturing previews).
+(~104 MB image, ~45s to build; unchanged previews add about a second).
 
 Building locally and shipping the image instead avoids needing the source or
 a registry on the far end:
@@ -86,9 +84,8 @@ ssh you@server 'docker run -d --name surname-web --restart unless-stopped \
   -p 8080:80 surname-family-hub'
 ```
 
-— but note this captures previews of whatever URLs are in **your local**
-config at build time, not the server's; for that, edit and build on the
-server itself with `docker compose up -d --build`.
+— but note this builds from **your local** config, not the server's; to edit
+on the server, build there with `docker compose up -d --build` instead.
 
 Put it behind whatever reverse proxy already terminates TLS for your other
 services. [docker/nginx.conf](docker/nginx.conf) sets the cache headers:
@@ -96,11 +93,10 @@ a year and `immutable` for the content-hashed `/_nuxt` and `/_fonts` assets,
 seven days for `/previews`, and `no-cache` for the page itself so a rebuild
 actually reaches people.
 
-The image build needs outbound network access for two things: downloading the
-font once, and capturing a preview of each member's site every build. Neither
-is required for the plain rsync path above, which is why that path still
-needs its own `npm run previews` step run by hand — see
-[Site previews](#site-previews) below for exactly when to re-run it there.
+The image build needs outbound network access for the font download and for
+capturing previews of any member whose URL changed. Both are also true of
+`npm run generate` on the rsync path — see
+[Site previews](#site-previews) below.
 
 Remember `site.noindex` is `true` by default — the page will not be indexed
 until you turn that off.
@@ -115,24 +111,36 @@ than publishing a broken panel.
 Each panel shows a picture of that person's actual website, tinted over their
 accent colour.
 
-**If you deploy with Docker, this is automatic** — `docker compose up -d
---build` captures a fresh preview of every member's current URL as part of
-the image build, covered above under [Deploying](#deploying). Nothing below
-is needed for that path.
+**Editing a URL is all you need to do.** `npm run build`, `npm run generate`
+and `docker compose up -d --build` all capture previews as part of building,
+so an image can never lag behind the config. There is no second command to
+remember — forgetting one was the whole reason this is wired in.
 
-**If you deploy by copying `.output/public` yourself** (the plain rsync path),
-capture them by hand instead:
+It stays cheap because it only fetches what changed. The manifest
+`app/utils/previews.ts` records the URL each image came from, so a member
+whose URL is untouched and whose file is still on disk is skipped with no
+network call at all — a rebuild with nothing changed adds about a second.
+
+Two things it cannot work out on its own:
 
 ```bash
-npm run previews
+npm run previews:force   # a site was redesigned at the same URL
+npm run previews         # just refresh the images, without rebuilding
 ```
 
-That writes `public/previews/<id>.webp` and regenerates the manifest
-`app/utils/previews.ts`. Run it, then `npm run generate`, whenever you change
-a URL or a site gets redesigned — `npm run previews` only updates these
-source files, it does not rebuild or redeploy the site on its own. A member
-missing from the manifest simply keeps their accent colour, so the page is
-always correct — previews are an enhancement, never a requirement.
+Captures are written to `public/previews/<id>.webp`. Images belonging to a
+member you removed or renamed are deleted on the next run, so nothing stale
+gets carried into a build.
+
+A member with no image simply keeps their accent colour, so the page is
+always correct — previews are an enhancement, never a requirement. That
+fallback is also what you get when a capture fails: an unreachable site, a
+network blip, or a page that comes back blank because it never finished
+rendering (detected by measuring the image's variance, since a blank capture
+is a perfectly uniform white). The build reports which member and why, and
+retries on the next one. If the URL itself changed, a failed capture drops
+the old image rather than showing the previous site's screenshot under the
+new one.
 
 **Why not just embed the sites in an iframe.** Most sites refuse to be framed
 (`X-Frame-Options`, `frame-ancestors`) — google.com among them, so the frame
