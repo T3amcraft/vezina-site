@@ -12,8 +12,11 @@ export default defineAppConfig({
 
   /**
    * ══ FACTS ═════════════════════════════════════════════════════════════════
-   * This is the file you edit to keep the site current. Wording lives in the
-   * other editable file, app/utils/content.ts.
+   * THE ONLY FILE THAT DESCRIBES YOUR FAMILY. Everything else is derived from
+   * what is written here, previews included — app/utils/previews.ts is
+   * generated output, not a second place to keep URLs. Site wording (headings,
+   * button labels) lives in app/utils/content.ts and holds no personal
+   * details.
    *
    * Everything is checked by zod before the site builds, so a typo here stops
    * `npm run generate` with the exact field named — it never publishes a
@@ -67,7 +70,7 @@ export default defineAppConfig({
       {
         id: 'b',
         name: 'Member B',
-        url: 'https://github.com',
+        url: 'https://youtube.com',
         description: 'A test URL while the preview capture is being checked — swap this back to their own site, along with this description.',
         email: 'memberb@surname.example',
         accent: 'stone',

@@ -40,7 +40,7 @@ const panelId = computed(() => `panel-${props.member.id}`)
 const host = computed(() => props.member.url.replace(/^https?:\/\//i, '').replace(/\/+$/, ''))
 /** Self-hosted screenshot, captured during the build. Undefined is fine:
  *  the panel then shows its accent colour alone. */
-const preview = computed(() => PREVIEWS[props.member.id]?.src)
+const preview = computed(() => PREVIEWS[props.member.id])
 
 const visitAria = computed(() => fill(content.panel.visitAria, {
   name: props.member.name,

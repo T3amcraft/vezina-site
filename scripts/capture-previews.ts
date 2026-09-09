@@ -1,9 +1,13 @@
 /**
- * Captures a preview image of each member's website into public/previews/ and
- * writes the manifest at app/utils/previews.ts.
+ * Captures a preview image of each member's website into public/previews/.
  *
  *   npm run previews           only what changed
  *   npm run previews:force     re-capture everything
+ *
+ * app/app.config.ts IS THE ONLY INPUT. This reads the members straight out of
+ * it, validated by the same zod schema the site uses, and there is nothing to
+ * keep in sync by hand: app/utils/previews.ts is generated output listing
+ * which images exist, and holds no URLs of its own.
  *
  * This runs as part of `npm run build` / `npm run generate`, so previews can
  * never lag behind the config: editing a URL is enough, there is no second
@@ -31,6 +35,7 @@
  * A member with no image simply keeps their accent colour, so a failed or
  * skipped capture degrades quietly rather than breaking the page.
  */
+import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { mkdir, readdir, unlink, writeFile } from 'node:fs/promises'
 import { FamilyConfigSchema, formatIssues } from '../app/utils/schema'
@@ -63,10 +68,19 @@ const IMAGE_EXTENSIONS = ['webp', 'png', 'jpg', 'jpeg']
 
 const force = process.argv.includes('--force')
 
-/** What a previous run captured, used to skip URLs that have not changed. */
-interface PreviewEntry {
-  src: string
-  url: string
+/**
+ * A short fingerprint of the URL, which becomes part of the filename:
+ * public/previews/<id>-<key>.webp.
+ *
+ * It does two jobs at once. Whether that exact file is on disk answers "is
+ * this capture still current?", so changing one link re-captures only that
+ * member and nothing is recorded anywhere to fall out of sync — in particular
+ * your URLs are never copied into a generated file. And because a changed URL
+ * produces a new filename, browsers and any CDN fetch the new image
+ * immediately instead of serving the old one until their cache expires.
+ */
+function keyFor(url: string): string {
+  return createHash('sha256').update(url).digest('hex').slice(0, 8)
 }
 
 /**
@@ -138,32 +152,26 @@ if (!parsed.success) {
   process.exit(1)
 }
 
-// What the last run left behind. Missing or unreadable is fine — it just means
-// everything gets captured.
-let previous: Record<string, PreviewEntry> = {}
-if (!force) {
-  try {
-    previous = (await import('../app/utils/previews')).PREVIEWS
-  }
-  catch {
-    previous = {}
-  }
-}
-
 await mkdir(OUT_DIR, { recursive: true })
 
 // ── capture what changed ────────────────────────────────────────────────────
-const manifest: Record<string, PreviewEntry> = {}
+const manifest: Record<string, string> = {}
 const failures: Array<{ id: string, reason: string }> = []
 let captured = 0
 let reused = 0
 
 for (const member of parsed.data.members) {
-  const prior = previous[member.id]
-  const unchanged = prior?.url === member.url && existsSync(`public${prior.src}`)
+  const base = `${member.id}-${keyFor(member.url)}`
 
-  if (unchanged) {
-    manifest[member.id] = prior
+  // An image already named for this member and URL is the whole check: no
+  // network call, and nothing to keep in sync. This is what makes changing
+  // one link cost exactly one capture.
+  const existing = IMAGE_EXTENSIONS
+    .map(extension => `/previews/${base}.${extension}`)
+    .find(src => existsSync(`public${src}`))
+
+  if (existing && !force) {
+    manifest[member.id] = existing
     reused++
     console.log(`  ${member.id}  unchanged, kept`)
     continue
@@ -176,19 +184,20 @@ for (const member of parsed.data.members) {
     console.log('failed')
     failures.push({ id: member.id, reason: result.error })
 
-    // Keep the old image only if it still belongs to this URL. If the URL
-    // changed, showing the previous site's screenshot under the new one would
-    // be worse than showing no image at all.
-    if (prior && prior.url === member.url && existsSync(`public${prior.src}`)) {
-      manifest[member.id] = prior
+    // Keep an image only if it was taken of this same URL. A capture that
+    // fails after the URL changed leaves nothing, because the previous site's
+    // screenshot under the new one is worse than no image at all — the panel
+    // falls back to its accent colour instead.
+    if (existing) {
+      manifest[member.id] = existing
       reused++
     }
     continue
   }
 
-  const src = `/previews/${member.id}.${result.extension}`
+  const src = `/previews/${base}.${result.extension}`
   await writeFile(`public${src}`, result.data)
-  manifest[member.id] = { src, url: member.url }
+  manifest[member.id] = src
   captured++
   console.log(`${(result.data.length / 1024).toFixed(0)} KB ${result.extension}`)
 }
@@ -196,7 +205,7 @@ for (const member of parsed.data.members) {
 // ── drop images no longer referenced ────────────────────────────────────────
 // A removed member, a renamed id, or an extension that changed (png -> webp)
 // would otherwise leave a file behind to be copied into every future build.
-const keep = new Set(Object.values(manifest).map(entry => entry.src.replace('/previews/', '')))
+const keep = new Set(Object.values(manifest).map(src => src.replace('/previews/', '')))
 const removed: string[] = []
 
 for (const name of await readdir(OUT_DIR)) {
@@ -209,20 +218,26 @@ for (const name of await readdir(OUT_DIR)) {
 // ── write the manifest ──────────────────────────────────────────────────────
 const entries = Object.entries(manifest)
 const body = entries.length
-  ? entries.map(([id, entry]) => `  '${id}': { src: '${entry.src}', url: '${entry.url}' },`).join('\n')
+  ? entries.map(([id, src]) => `  '${id}': '${src}',`).join('\n')
   : '  // none captured yet — run `npm run previews`'
 
 await writeFile(MANIFEST, `/**
- * GENERATED by \`npm run previews\` — do not edit by hand.
+ * GENERATED — do not edit by hand, and do not add anything here.
  *
- * Maps a member id to a self-hosted preview image of their website. The url is
- * recorded so a later run can tell which captures are still current and skip
- * them; \`npm run previews:force\` re-captures regardless.
+ * app/app.config.ts is the only file that describes your family. This is just
+ * a list of which preview images exist on disk, rewritten by
+ * \`npm run previews\`, which every build runs.
+ *
+ * The suffix on each filename is a fingerprint of the URL that image was taken
+ * of. That is how a rebuild knows a member's link is untouched and their
+ * capture can be left alone, and it means a changed link produces a new
+ * filename that browsers fetch straight away rather than serving the old
+ * image from cache.
  *
  * A member missing from this map keeps their accent colour instead, so the
  * page is correct whether or not previews have been captured.
  */
-export const PREVIEWS: Record<string, { src: string, url: string }> = {
+export const PREVIEWS: Record<string, string> = {
 ${body}
 }
 `)
