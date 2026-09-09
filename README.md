@@ -9,14 +9,24 @@ Nuxt 4 + Nuxt UI 4 + Tailwind 4, validated by zod and prerendered by Nitro into
 plain static HTML. No server, no database, and no third-party requests from the
 served page.
 
-## The two files you edit
+## The file you edit
 
-| File | Holds |
+**[app/app.config.ts](app/app.config.ts) is the only file that describes your
+family** — surname, domain, and one block per person: name, URL, description,
+e-mail, panel colour. Everything else is derived from it, previews included.
+Nothing about your family is written down anywhere else.
+
+One optional extra: [app/utils/content.ts](app/utils/content.ts) holds the
+site's **wording** — headings, button labels, the intro line — with
+`{surname} {domain} {count} {sites} {year}` tokens filled in from the config.
+It contains no personal details and you may never need to open it.
+
+Everything else is either code or generated output:
+
+| File | |
 | --- | --- |
-| [app/app.config.ts](app/app.config.ts) | **Facts** — surname, domain, and one block per person: name, URL, description, e-mail, panel colour |
-| [app/utils/content.ts](app/utils/content.ts) | **Wording** — every visible string, with `{surname} {domain} {count} {sites} {year}` tokens |
-
-Nothing else needs touching for day-to-day changes.
+| [app/utils/previews.ts](app/utils/previews.ts) | **Generated.** A list of which preview images exist on disk, rewritten by every build from the config. Do not edit. |
+| `public/previews/*.webp` | **Generated.** The captured screenshots themselves. |
 
 ### Adding a fourth or fifth person
 
@@ -90,8 +100,8 @@ on the server, build there with `docker compose up -d --build` instead.
 Put it behind whatever reverse proxy already terminates TLS for your other
 services. [docker/nginx.conf](docker/nginx.conf) sets the cache headers:
 a year and `immutable` for the content-hashed `/_nuxt` and `/_fonts` assets,
-seven days for `/previews`, and `no-cache` for the page itself so a rebuild
-actually reaches people.
+thirty days for `/previews` (whose filenames change whenever a URL does), and
+`no-cache` for the page itself so a rebuild actually reaches people.
 
 The image build needs outbound network access for the font download and for
 capturing previews of any member whose URL changed. Both are also true of
@@ -116,10 +126,17 @@ and `docker compose up -d --build` all capture previews as part of building,
 so an image can never lag behind the config. There is no second command to
 remember — forgetting one was the whole reason this is wired in.
 
-It stays cheap because it only fetches what changed. The manifest
-`app/utils/previews.ts` records the URL each image came from, so a member
-whose URL is untouched and whose file is still on disk is skipped with no
-network call at all — a rebuild with nothing changed adds about a second.
+It stays cheap because it only fetches what changed, and it works this out
+without keeping a second copy of your config anywhere. Each image is named
+`<id>-<fingerprint>.webp`, where the fingerprint is derived from the URL it
+was taken of, so the question "is this capture still current?" is answered by
+whether that exact file is on disk — no network call, nothing to fall out of
+sync. A rebuild with nothing changed adds about a second.
+
+Change a URL and its fingerprint changes with it: the new name is missing so
+it gets captured, and the old file is deleted as unreferenced. That also means
+browsers and CDNs see a new path and fetch the new image rather than serving
+the old one from cache.
 
 Two things it cannot work out on its own:
 
@@ -128,9 +145,14 @@ npm run previews:force   # a site was redesigned at the same URL
 npm run previews         # just refresh the images, without rebuilding
 ```
 
-Captures are written to `public/previews/<id>.webp`. Images belonging to a
-member you removed or renamed are deleted on the next run, so nothing stale
-gets carried into a build.
+Images belonging to a member you removed or renamed, or to a URL you changed,
+are deleted on the next run, so nothing stale gets carried into a build.
+
+One case the fingerprint cannot see is a site redesigned at the *same* URL —
+that is what `previews:force` is for. Because the filename does not change in
+that case, `docker/nginx.conf` caches `/previews` for thirty days rather than
+forever, so a forced re-capture reaches people within that window (or straight
+away on a hard refresh).
 
 A member with no image simply keeps their accent colour, so the page is
 always correct — previews are an enhancement, never a requirement. That

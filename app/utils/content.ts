@@ -1,8 +1,8 @@
 /**
  * ══ WORDING ═════════════════════════════════════════════════════════════════
- * Every visible string on the site. Edit freely; none of it affects layout.
- * FACTS — surname, addresses, the list of websites — live in the other
- * editable file, app/app.config.ts.
+ * Every visible string on the site. Edit freely; none of it affects layout,
+ * and nothing personal belongs here. Your family itself — surname, addresses,
+ * the list of websites — is described entirely in app/app.config.ts.
  *
  * Tokens, substituted by `fill()`:
  *   {surname} {domain} {count} {sites} {year}
