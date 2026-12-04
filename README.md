@@ -25,8 +25,8 @@ Everything else is either code or generated output:
 
 | File | |
 | --- | --- |
-| [app/utils/previews.ts](app/utils/previews.ts) | **Generated.** A list of which preview images exist on disk, rewritten by every build from the config. Do not edit. |
-| `public/previews/*.webp` | **Generated.** The captured screenshots themselves. |
+| `app/utils/previews.ts` | **Generated, git-ignored.** A list of which preview images exist on disk, rewritten by every build from the config. Do not edit. |
+| `public/previews/*.webp` | **Generated, git-ignored.** The captured screenshots themselves. |
 
 ### Adding a fourth or fifth person
 
@@ -48,6 +48,7 @@ npm install
 npm run dev              # http://localhost:3000
 npm run previews         # refresh previews whose URL changed (part of build)
 npm run previews:force   # re-capture every preview, even unchanged ones
+npm run previews -- --only b   # re-capture just member b
 npm run validate:config  # check app.config.ts in a second, without building
 npm run generate         # static site into .output/public
 npm run typecheck
@@ -68,12 +69,26 @@ container, nothing to keep alive.
 
 ### As a container
 
-This is the path built for moving a whole family: copy the folder to the
+This is the path built for moving a whole family: clone the repo on the
 server, edit `app/app.config.ts`, then
 
 ```bash
 docker compose up -d --build      # listens on host port 8080
 ```
+
+**Updating later:**
+
+```bash
+git pull --autostash              # keeps your edited app.config.ts
+docker compose up -d --build      # validates config, rebuilds the site
+```
+
+Previews and their list are git-ignored build output, so building on the server
+never leaves the checkout dirty. `--autostash` only matters if a pull changes
+`app.config.ts` itself. Plain `docker compose up -d` (no `--build`) just starts
+the existing image and is near-instant; a config edit only shows up with
+`--build`, which stays quick because the font and preview caches persist
+between builds.
 
 and it just works — building captures a preview of any member whose URL
 changed, so previews can never go stale relative to the config. No Node
