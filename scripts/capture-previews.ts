@@ -1,8 +1,9 @@
 /**
  * Captures a preview image of each member's website into public/previews/.
  *
- *   npm run previews           only what changed
- *   npm run previews:force     re-capture everything
+ *   npm run previews                     only what changed
+ *   npm run previews:force               re-capture everything
+ *   npm run previews -- --only b         re-capture just member "b"
  *
  * app/app.config.ts IS THE ONLY INPUT. This reads the members straight out of
  * it, validated by the same zod schema the site uses, and there is nothing to
@@ -66,7 +67,19 @@ const MIN_STDEV = 2
 /** Only ever delete things that look like a capture. */
 const IMAGE_EXTENSIONS = ['webp', 'png', 'jpg', 'jpeg']
 
-const force = process.argv.includes('--force')
+const args = process.argv.slice(2)
+const force = args.includes('--force')
+/** `--only <id>` re-captures that one member and leaves the rest alone. */
+const onlyIndex = args.indexOf('--only')
+const only = onlyIndex === -1 ? undefined : args[onlyIndex + 1]
+
+/**
+ * The screenshot service renders a page on first request and may answer with a
+ * blank or placeholder image while it does. Asking again a few seconds later
+ * usually returns the real thing, so a bad answer is retried before giving up.
+ */
+const ATTEMPTS = 3
+const RETRY_DELAY_MS = 5_000
 
 /**
  * A short fingerprint of the URL, which becomes part of the filename:
@@ -116,7 +129,7 @@ async function optimise(bytes: Buffer): Promise<{ data: Buffer, extension: strin
 }
 
 /** Fetches one screenshot, or explains why it could not. */
-async function capture(url: string): Promise<{ data: Buffer, extension: string } | { error: string }> {
+async function captureOnce(url: string): Promise<{ data: Buffer, extension: string } | { error: string }> {
   try {
     const response = await fetch(SERVICE(url), { signal: AbortSignal.timeout(TIMEOUT_MS) })
     const type = response.headers.get('content-type') ?? ''
@@ -139,6 +152,16 @@ async function capture(url: string): Promise<{ data: Buffer, extension: string }
   }
 }
 
+/** `captureOnce`, asked again after a pause when the answer was unusable. */
+async function capture(url: string): Promise<{ data: Buffer, extension: string } | { error: string }> {
+  let result = await captureOnce(url)
+  for (let attempt = 2; attempt <= ATTEMPTS && 'error' in result; attempt++) {
+    await new Promise(resolve => setTimeout(resolve, RETRY_DELAY_MS))
+    result = await captureOnce(url)
+  }
+  return result
+}
+
 // ── read the config ─────────────────────────────────────────────────────────
 // app.config.ts calls Nuxt's global defineAppConfig(), so shim it to import
 // the file outside of the Nuxt build.
@@ -149,6 +172,11 @@ const parsed = FamilyConfigSchema.safeParse(appConfig.family)
 
 if (!parsed.success) {
   console.error(`\n✖ Invalid family config in app/app.config.ts:\n${formatIssues(parsed.error)}\n`)
+  process.exit(1)
+}
+
+if (only && !parsed.data.members.some(member => member.id === only)) {
+  console.error(`\n✖ --only ${only}: no member with that id in app/app.config.ts\n`)
   process.exit(1)
 }
 
@@ -170,12 +198,18 @@ for (const member of parsed.data.members) {
     .map(extension => `/previews/${base}.${extension}`)
     .find(src => existsSync(`public${src}`))
 
-  if (existing && !force) {
+  const wanted = force || only === member.id
+  if (existing && !wanted) {
+    // Under --only, say nothing about the members that were not asked for.
     manifest[member.id] = existing
     reused++
-    console.log(`  ${member.id}  unchanged, kept`)
+    if (!only) console.log(`  ${member.id}  unchanged, kept`)
     continue
   }
+
+  // Under --only, a member that was not asked for and has no image is left
+  // without one rather than captured as a side effect.
+  if (only && !wanted) continue
 
   process.stdout.write(`  ${member.id}  ${member.url} … `)
   const result = await capture(member.url)
@@ -226,7 +260,9 @@ await writeFile(MANIFEST, `/**
  *
  * app/app.config.ts is the only file that describes your family. This is just
  * a list of which preview images exist on disk, rewritten by
- * \`npm run previews\`, which every build runs.
+ * \`npm run previews\`, which every build runs. It is git-ignored: it is
+ * build output, so building on a server never leaves the checkout dirty and
+ * \`git pull\` always applies cleanly.
  *
  * The suffix on each filename is a fingerprint of the URL that image was taken
  * of. That is how a rebuild knows a member's link is untouched and their
