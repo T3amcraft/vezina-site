@@ -14,10 +14,10 @@
     "previews": "tsx scripts/capture-previews.ts",
     "previews:force": "tsx scripts/capture-previews.ts --force"
   },
-  "dependencies": {
   "engines": {
     "node": ">=22"
   },
+  "dependencies": {
     "@iconify-json/lucide": "^1.2.129",
     "@nuxt/ui": "^4.11.0",
     "nuxt": "^4.5.2",
