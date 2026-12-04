@@ -63,12 +63,6 @@
 }
 
 @layer components {
-  /* A fine dot lattice, so the panels read as a surface rather than a fill. */
-  .panel-texture {
-    background-image: radial-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1px);
-    background-size: 14px 14px;
-  }
-
   /* Panels arrive one after another. `backwards` rather than `both` is
    * deliberate: the fill must be released when the animation ends, or the
    * animated opacity would keep outranking the dimming rule below. */

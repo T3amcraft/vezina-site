@@ -78,14 +78,13 @@ const toggleAria = computed(() => fill(
       alt=""
       aria-hidden="true"
       decoding="async"
-      class="pointer-events-none absolute inset-0 size-full object-cover object-top opacity-40 saturate-50 transition-all duration-700 ease-out group-hover:scale-[1.04] group-hover:opacity-70 group-hover:saturate-100 motion-reduce:transition-none"
+      class="pointer-events-none absolute inset-0 size-full object-cover object-top opacity-55 transition-opacity duration-500 ease-out group-hover:opacity-75 motion-reduce:transition-none"
     >
 
-    <!-- Texture, then a scrim. The scrim does real work: most sites screenshot
-         as a bright white page, and white text needs something to sit on. It
-         is heaviest at the bottom, where the name and details are. -->
-    <div class="panel-texture pointer-events-none absolute inset-0" aria-hidden="true" />
-    <div class="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/85 via-black/55 to-black/40" aria-hidden="true" />
+    <!-- A scrim. It does real work: most sites screenshot as a bright white
+         page, and white text needs something to sit on. It is heaviest at the
+         bottom, where the name and details are. -->
+    <div class="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/80 via-black/50 to-black/35" aria-hidden="true" />
 
     <!-- Name and details. `flex-col-reverse` on a desktop puts the details
          above the name while keeping the name first in the DOM, so the reading
@@ -101,16 +100,8 @@ const toggleAria = computed(() => fill(
           target="_blank"
           rel="noopener noreferrer"
           :aria-label="visitAria"
-          class="flex min-w-0 flex-col items-start gap-4"
+          class="flex min-w-0 flex-col items-start"
         >
-          <!-- Kicker rule, widening on hover to the width of the mail button:
-               the one bit of movement that says a panel is live before
-               anything has faded in. -->
-          <span
-            class="block h-px w-8 bg-white/45 transition-all duration-500 ease-out group-hover:w-25 group-hover:bg-white/80 motion-reduce:transition-none @max-[15rem]:hidden"
-            aria-hidden="true"
-          />
-
           <span class="flex items-start gap-2.5">
             <!-- Horizontal by default; turns vertical only when the panel gets
                  too narrow to read it across. -->
@@ -122,7 +113,7 @@ const toggleAria = computed(() => fill(
                  angle to the text. -->
             <UIcon
               name="i-lucide-arrow-up-right"
-              class="mt-0.5 size-5 shrink-0 text-white/65 transition-all duration-300 ease-out group-hover:-translate-y-1 group-hover:translate-x-1 group-hover:text-white motion-reduce:transition-none lg:mt-1 lg:size-6 @max-[15rem]:hidden"
+              class="mt-0.5 size-5 shrink-0 text-white/65 transition-colors duration-300 group-hover:text-white motion-reduce:transition-none lg:mt-1 lg:size-6 @max-[15rem]:hidden"
             />
           </span>
         </a>
