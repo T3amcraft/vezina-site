@@ -1,13 +1,49 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="V">
   <title>V</title>
-  <rect width="64" height="64" rx="12" fill="#09090b"/>
-  <g fill="#fafafa">
-    <!-- Stroke contrast, as a serif V has: the left stroke carries the weight,
-         the right tapers towards the apex. Kept heavy on purpose — a true
-         hairline disappears entirely at favicon size. -->
-    <path d="M6 12 L22 12 L36 45 L42 12 L53 12 L34 54 Z"/>
-    <!-- Top serifs, thick enough to still register at 16px. -->
-    <rect x="3" y="9" width="21" height="4.5" rx="1.4"/>
-    <rect x="41" y="9" width="15" height="4.5" rx="1.4"/>
-  </g>
+
+  <!--
+    Transparent ground, so the mark has to hold on a light tab strip and a dark
+    one alike: neutral ink by default, flipped when the browser reports a dark
+    colour scheme. Deliberately not a brand colour — it sits with the site's
+    own greys rather than competing with the per-member panel accents.
+  -->
+  <style>
+    .mark { fill: #18181b; }
+    @media (prefers-color-scheme: dark) { .mark { fill: #fafafa; } }
+  </style>
+
+  <!--
+    One V, built from two strokes of even weight rather than a thick-and-thin
+    pair, so the line weight stays consistent across the mark. Three decisions
+    give it its character, and all three are structural:
+
+    · The strokes narrow very slightly as they run into the join. Left square,
+      the meeting point reads heavy and the letter looks bottom-weighted; the
+      taper takes that weight back out.
+
+    · It stands on a squared foot rather than a point. A point is what a font
+      would give you, it renders as a grey smudge at 16px, and it makes the
+      letter look like it is balancing. The flat is the mark's signature.
+
+    · The counter closes in a small V instead of a point — the inside of the
+      letter echoing the outside. That is the family note: one form, repeated
+      at a smaller scale, the way a line continues. It is also where a type
+      designer would cut an ink trap, so it reads as craft rather than
+      decoration.
+
+    Nothing is applied on top; the details are all in the silhouette. At 16px
+    they soften away and the shape carries alone, which is the intent.
+  -->
+  <path class="mark" d="
+    M7 12
+    L21 12
+    L27.5 25
+    L32 38
+    L36.5 25
+    L43 12
+    L57 12
+    L34.8 52
+    L29.2 52
+    Z
+  "/>
 </svg>
