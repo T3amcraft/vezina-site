@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1
 # ── build ───────────────────────────────────────────────────────────────────
 FROM node:22-alpine AS build
 WORKDIR /app
@@ -11,7 +12,9 @@ WORKDIR /app
 #                yet: nuxt.config.ts has not been copied. `nuxt generate`
 #                prepares on its own further down.
 COPY package.json package-lock.json ./
-RUN npm ci --ignore-scripts
+# The npm cache is kept between builds, so a changed lockfile only downloads
+# what is new.
+RUN --mount=type=cache,target=/root/.npm npm ci --ignore-scripts
 
 COPY . .
 
@@ -25,7 +28,15 @@ COPY . .
 # scripts/capture-previews.ts, and for @nuxt/fonts to download Inter and
 # self-host it under /_fonts. A capture that fails is skipped rather than
 # fatal — that panel falls back to its accent colour and retries next build.
-RUN npm run generate
+#
+# Two cache mounts survive between builds, which is what keeps `--build` fast
+# and the screenshot service quiet:
+#   public/previews  captured images, so only a changed URL is re-captured
+#   .data            fonts already downloaded by @nuxt/fonts
+# Both are build caches only; the finished site is copied out of .output below.
+RUN --mount=type=cache,target=/app/public/previews \
+    --mount=type=cache,target=/app/.data \
+    npm run generate
 
 # ── serve ───────────────────────────────────────────────────────────────────
 FROM nginx:alpine AS runtime
