@@ -3,6 +3,11 @@
 FROM node:22-alpine AS build
 WORKDIR /app
 
+# Make V8 collect garbage earlier instead of growing the heap, so the build
+# fits on a small server (about 1 GB). Only affects this build stage; the
+# nginx image that is actually served never runs Node.
+ENV NODE_OPTIONS=--max-old-space-size=512
+
 # Dependencies first so editing content does not re-resolve them.
 #   (no --omit=dev)   tsx and sharp, both dev-only, are needed a few lines
 #                down to capture and compress the site previews. Nothing in
