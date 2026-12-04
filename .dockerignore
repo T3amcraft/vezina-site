@@ -10,3 +10,5 @@ Dockerfile
 .dockerignore
 compose.yaml
 README.md
+public/previews
+app/utils/previews.ts

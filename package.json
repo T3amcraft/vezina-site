@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "predev": "npm run previews",
     "dev": "nuxt dev",
     "build": "npm run validate:config && npm run previews && nuxt build",
     "generate": "npm run validate:config && npm run previews && nuxt generate",
