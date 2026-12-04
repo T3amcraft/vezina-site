@@ -38,7 +38,7 @@
  */
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { mkdir, readdir, unlink, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, stat, unlink, writeFile } from 'node:fs/promises'
 import { FamilyConfigSchema, formatIssues } from '../app/utils/schema'
 
 /**
@@ -152,6 +152,18 @@ async function captureOnce(url: string): Promise<{ data: Buffer, extension: stri
   }
 }
 
+/** The most recently written image for a member, whatever URL it was taken of. */
+async function newestImageFor(id: string): Promise<string | undefined> {
+  const candidates = (await readdir(OUT_DIR)).filter(name =>
+    name.startsWith(`${id}-`) && IMAGE_EXTENSIONS.includes(name.split('.').pop()?.toLowerCase() ?? ''))
+  const dated = await Promise.all(candidates.map(async name => ({
+    name,
+    modified: (await stat(`${OUT_DIR}/${name}`)).mtimeMs,
+  })))
+  dated.sort((a, b) => b.modified - a.modified)
+  return dated[0] && `/previews/${dated[0].name}`
+}
+
 /** `captureOnce`, asked again after a pause when the answer was unusable. */
 async function capture(url: string): Promise<{ data: Buffer, extension: string } | { error: string }> {
   let result = await captureOnce(url)
@@ -218,12 +230,13 @@ for (const member of parsed.data.members) {
     console.log('failed')
     failures.push({ id: member.id, reason: result.error })
 
-    // Keep an image only if it was taken of this same URL. A capture that
-    // fails after the URL changed leaves nothing, because the previous site's
-    // screenshot under the new one is worse than no image at all — the panel
-    // falls back to its accent colour instead.
-    if (existing) {
-      manifest[member.id] = existing
+    // Keep whatever image this member already had rather than none: first the
+    // one taken of this same URL, otherwise the newest one from an earlier
+    // URL. The latter can show their previous site until a capture succeeds,
+    // which beats a bare accent colour. The failure is still reported below.
+    const fallback = existing ?? await newestImageFor(member.id)
+    if (fallback) {
+      manifest[member.id] = fallback
       reused++
     }
     continue
@@ -283,5 +296,5 @@ for (const name of removed) {
   console.log(`  - removed ${OUT_DIR}/${name} (no longer referenced)`)
 }
 for (const failure of failures) {
-  console.log(`  ! ${failure.id}: ${failure.reason} — panel keeps its accent colour`)
+  console.log(`  ! ${failure.id}: ${failure.reason} — ${manifest[failure.id] ? 'keeping its previous image' : 'panel keeps its accent colour'}`)
 }
